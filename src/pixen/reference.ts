@@ -1,8 +1,9 @@
 import { performance } from "node:perf_hooks";
 import { withBrowser } from "@/pixen/capture/browser.js";
 import { captureBlocks } from "@/pixen/capture/capture-blocks.js";
+import { detectHeightChange } from "@/pixen/capture/height-check.js";
 import { buildOverflowWarning, measureLayoutWidth } from "@/pixen/capture/layout-width.js";
-import { measurePageInfo } from "@/pixen/capture/measure.js";
+import { measureDocumentHeight, measurePageInfo } from "@/pixen/capture/measure.js";
 import { navigate } from "@/pixen/capture/navigate.js";
 import { withPage } from "@/pixen/capture/page.js";
 import { stabilize } from "@/pixen/capture/stabilize.js";
@@ -39,6 +40,7 @@ export async function generateReference(options: RunOptions): Promise<ReferenceR
               preset.viewport.width,
               measured,
             );
+
             if (overflowWarning) {
               presetWarnings.add(overflowWarning);
             }
@@ -46,8 +48,16 @@ export async function generateReference(options: RunOptions): Promise<ReferenceR
             const info = await measurePageInfo(page, nav.finalUrl);
             const captured = await captureBlocks(page, preset, info, ws.path);
 
+            const heightAfter = await measureDocumentHeight(page);
+            const heightWarning = detectHeightChange(info.documentHeight, heightAfter, preset.name);
+
+            if (heightWarning) {
+              presetWarnings.add(heightWarning);
+            }
+
             if (captured.omittedDevicePx > 0) {
               const omittedCss = captured.omittedDevicePx / preset.deviceScaleFactor;
+
               presetWarnings.add({
                 code: "VERTICAL_REMAINDER_OMITTED",
                 message: `Omitted ${omittedCss} CSS px at the bottom of the page (below the 32 CSS px threshold).`,
