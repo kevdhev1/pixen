@@ -1,7 +1,22 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PresetName, RunOptions } from "@/pixen/models/index.js";
 import { generateReference } from "@/pixen/reference.js";
 import { type FixturesServer, startFixturesServer } from "../helpers/fixtures-server.js";
+
+// Shared mutable state hoisted so vi.mock can reference it at module init.
+const shared = vi.hoisted(() => ({ extraHeightCss: 0 }));
+
+vi.mock("@/pixen/capture/measure.js", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/pixen/capture/measure.js")>();
+
+  return {
+    ...mod,
+    measureDocumentHeight: vi.fn(async (page: import("playwright").Page) => {
+      const real = await mod.measureDocumentHeight(page);
+      return real + shared.extraHeightCss;
+    }),
+  };
+});
 
 let server: FixturesServer;
 
@@ -11,6 +26,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await server.close();
+});
+
+beforeEach(() => {
+  shared.extraHeightCss = 0;
 });
 
 function makeOptions(url: string, presetNames: readonly PresetName[] = ["desktop"]): RunOptions {
@@ -110,11 +129,9 @@ describe("generateReference — happy path", () => {
     const desktop = result.results[0];
     if (!desktop) throw new Error("expected desktop result");
 
-    // Derived dimensions from the preset × DPR
     expect(desktop.capturedWidthPx).toBe(1440);
     expect(desktop.capturedHeightPx).toBeGreaterThanOrEqual(desktop.pageInfo.documentHeight - 2);
 
-    // At least one chunk was actually produced, with the expected width
     expect(desktop.chunks.length).toBeGreaterThanOrEqual(1);
     const first = desktop.chunks[0];
     if (!first) throw new Error("expected at least one chunk");
@@ -130,6 +147,26 @@ describe("generateReference — happy path", () => {
     for (const r of result.results) {
       const codes = r.warnings.map((w) => w.code);
       expect(codes).toContain("HORIZONTAL_OVERFLOW");
+    }
+  });
+
+  it("emits HEIGHT_CHANGED_DURING_CAPTURE when the re-measurement differs", async () => {
+    shared.extraHeightCss = 100;
+
+    try {
+      const result = await generateReference(makeOptions(`${server.baseUrl}/simple`, ["desktop"]));
+
+      const desktop = result.results[0];
+      if (!desktop) throw new Error("expected desktop result");
+
+      const codes = desktop.warnings.map((w) => w.code);
+      expect(codes).toContain("HEIGHT_CHANGED_DURING_CAPTURE");
+
+      const hw = desktop.warnings.find((w) => w.code === "HEIGHT_CHANGED_DURING_CAPTURE");
+      if (!hw) throw new Error("expected HEIGHT_CHANGED_DURING_CAPTURE warning");
+      expect(hw.data.deltaCss).toBe(100);
+    } finally {
+      shared.extraHeightCss = 0;
     }
   });
 });
