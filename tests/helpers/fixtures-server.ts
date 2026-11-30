@@ -96,6 +96,13 @@ export async function startFixturesServer(
           return;
         }
 
+        case "/sticky-fixed-tall": {
+          const html = await readFile(path.join(FIXTURES_DIR, "sticky-fixed-tall.html"));
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+          res.end(html);
+          return;
+        }
+
         case "/remainder": {
           const html = await readFile(path.join(FIXTURES_DIR, "remainder.html"));
           res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
