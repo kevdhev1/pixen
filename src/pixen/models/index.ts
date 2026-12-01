@@ -1,4 +1,6 @@
 export { isPresetName } from "@/pixen/models/preset.js";
+export type { SheetDimensions } from "@/pixen/models/sheet.js";
+export { A4_LANDSCAPE, A4_PORTRAIT, mmToPt, SHEET_DIMENSIONS } from "@/pixen/models/sheet.js";
 export type { PixenErrorCode } from "./errors.js";
 export { PixenError } from "./errors.js";
 export type { RunOptions } from "./options.js";
